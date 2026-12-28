@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0">
+  <meta http-equiv="Pragma" content="no-cache">
+  <meta http-equiv="Expires" content="0">
+  <title>Grounded Video Change QA — 数据集审核页面</title>
+  <link rel="stylesheet" href="styles.css?v=27">
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Grounded Video Change QA — 数据集审核页面</h1>
+      <p class="sub"><strong>真实世界数据集 QA</strong>（SceneDiff 验证集，50 条） · <strong>仿真数据集 QA</strong>：Argos-CD-HSSD（20 条）、ChangeSim（36 条）与 Argos-CD-SceneSmith（20 条）三个数据集子分支 · Query Theme T1–T4 × Change Type · <strong>人工审核待完成</strong></p>
+      <nav class="top-nav" aria-label="页面导航">
+        <button id="nav-home" class="nav-btn active" type="button">首页</button>
+        <button id="nav-real-world" class="nav-btn" type="button">真实世界数据集 QA</button>
+        <button id="nav-simulation" class="nav-btn" type="button">仿真数据集 QA</button>
+      </nav>
+    </div>
+    <div class="top-note">只读原始视频。真实世界使用 SceneDiff 官方对象级 Mask（仅 val_split）；仿真的 Argos-CD-HSSD 与 Argos-CD-SceneSmith 使用官方二值变化 Mask 派生连通域；ChangeSim 使用 Query_Seq_Test 官方变化分割与语义分割。问题与答案均显示英文原文并附中文翻译。Q1/Q2 为“能”的单视频捷径已删除，“部分能”保留；人工审核待完成。</div>
+  </header>
+
+  <section id="home-view" class="home-view">
+    <div class="home-hero card">
+      <h2>Grounded Video Change QA（GVC-QA）数据集总览</h2>
+      <p class="home-lead">GVC-QA 面向<strong>带定位依据的跨访问视频变化问答</strong>：模型需要比较同一场景的两次访问（图片/视频 A 与 B），既要识别发生了变化的目标物体，也要给出其真实位置（由原数据集 Mask 或由其派生的连通域/区域 Mask 支撑）。每条 QA 都经过四项质量检查：只看 Video A 能否确定目标、只看 Video B 能否确定目标、是否存在其他合理候选、是否必须比较 A/B 才能确定变化；Q1/Q2 为“能”的单视频捷径样本已删除，“部分能”保留。</p>
+      <p class="home-lead">当前页面收录四个来源的数据集：<strong>SceneDiff</strong>（真实世界）、<strong>Argos-CD-HSSD</strong>（仿真，真实场景合成房屋快照）、<strong>ChangeSim</strong>（仿真，工业仓库合成序列）和<strong>Argos-CD-SceneSmith</strong>（仿真，程序化生成室内场景的状态快照）。仿真数据集在页面中为独立分支，并按数据集分别保存数据、资产与人工审核文件；问题与答案均显示英文原文并附中文翻译。</p>
+      <div class="home-stats">
+        <div class="stat-card"><div class="stat-num" id="home-stat-real">50</div><div class="stat-label">真实世界 active QA（SceneDiff）</div></div>
+        <div class="stat-card"><div class="stat-num" id="home-stat-hssd">20</div><div class="stat-label">仿真 active QA（Argos-CD-HSSD）</div></div>
+        <div class="stat-card"><div class="stat-num" id="home-stat-changesim">36</div><div class="stat-label">仿真 active QA（ChangeSim）</div></div>
+        <div class="stat-card"><div class="stat-num" id="home-stat-scenesmith">20</div><div class="stat-label">仿真 active QA（Argos-CD-SceneSmith）</div></div>
+      </div>
+    </div>
+
+
+    <section id="qa-design" class="qa-design card" aria-label="GVC-QA 设计说明">
+      <div class="design-head">
+        <h2>QA 设计说明：问题类型、变化类型与难度</h2>
+        <p class="design-lead">GVC-QA 每条 QA 都对应一个真实的变化事件，采用“先建候选集、再写简单自然问题（Simple Query, Complex Reasoning）”的设计：问题保持简短自然，不靠堆砌颜色、材质等过细描述，而是要求模型比较两次访问（视频 A / B），在目标与干扰候选之间结合跨访问变化与空间、语义或组合约束定位目标。只有比较两次访问后才能确定答案，以避免单视频捷径。</p>
+      </div>
+      <div class="design-grid">
+        <div class="design-panel">
+          <h3>问题类型：Query Theme T1–T4（含旧版 Q0–Q6 子类）</h3>
+          <table class="design-table">
+            <thead><tr><th>Query Theme</th><th>指代方式 / 旧版子类</th><th class="num">active QA</th><th>示例（真实 active QA）</th></tr></thead>
+            <tbody>
+              <tr>
+                <td><strong>T1 基础指代</strong><br><span class="muted">Basic Referring</span></td>
+                <td>按类别或属性直接指代目标。<br><span class="design-chip">Q0 类别指代 23</span><span class="design-chip">Q4 属性指代 4</span></td>
+                <td class="num">27</td>
+                <td class="design-example">“Which pot was removed?”<br><span class="muted">GVCQA_REAL_25</span></td>
+              </tr>
+              <tr>
+                <td><strong>T2 空间指代</strong><br><span class="muted">Spatial Referring</span></td>
+                <td>通过全局/局部位置、参照物或空间关系指代目标。<br><span class="design-chip">Q1 全局空间 3</span><span class="design-chip">Q2 局部空间 29</span><span class="design-chip">Q3 关系指代 7</span></td>
+                <td class="num">39</td>
+                <td class="design-example">“Which object was moved from the stove to the counter?”<br><span class="muted">GVCQA_REAL_01</span></td>
+              </tr>
+              <tr>
+                <td><strong>T3 语义指代</strong><br><span class="muted">Semantic Referring</span></td>
+                <td>按功能、用途或语义角色间接指代目标。<br><span class="design-chip">Q5 功能指代 29</span></td>
+                <td class="num">29</td>
+                <td class="design-example">“Which lamp was added to light the seating area?”<br><span class="muted">GVCQA_SCENESMITH_06</span></td>
+              </tr>
+              <tr>
+                <td><strong>T4 组合指代</strong><br><span class="muted">Compositional Referring</span></td>
+                <td>组合空间约束与语义/属性/功能约束描述目标。<br><span class="design-chip">Q6 组合空间语义 31</span></td>
+                <td class="num">31</td>
+                <td class="design-example">“Which white furniture was added next to the bench?”<br><span class="muted">GVCQA_SCENESMITH_07</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="design-panel">
+          <h3>变化类型：Change Types</h3>
+          <table class="design-table">
+            <thead><tr><th>变化类型</th><th>定义</th><th class="num">active QA</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Addition 新增</strong></td><td>目标只在较晚访问（视频 B）出现，在较早访问（视频 A）缺失。</td><td class="num">39</td></tr>
+              <tr><td><strong>Removal 移除</strong></td><td>目标只在较早访问（视频 A）出现，在较晚访问（视频 B）缺失。</td><td class="num">39</td></tr>
+              <tr><td><strong>Relocation 移动</strong></td><td>同一物体在两次访问间改变位置/朝向；ChangeSim 官方 <code>rotated</code> 映射到 Relocation 并保留 <code>official_change_type=rotated</code>。</td><td class="num">21</td></tr>
+              <tr><td><strong>Replacement 替换</strong></td><td>旧物体被新物体或不同类别物体取代；SceneDiff 为基于官方 Mask/存在标记的操作性视觉定义，ChangeSim 为官方 <code>replace</code>。</td><td class="num">19</td></tr>
+              <tr><td><strong>State Change 状态变化</strong></td><td>同一物体状态改变（如开合、铺展等）；SceneDiff 为操作性视觉定义。</td><td class="num">8</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="design-panel wide">
+          <h3>难度分级（proposed，待验证）</h3>
+          <table class="design-table">
+            <thead><tr><th>难度</th><th>设计含义</th><th class="num">active QA</th><th>数据集分布</th></tr></thead>
+            <tbody>
+              <tr><td><strong>L2 基础跨访问</strong></td><td>目标较明确、候选较少或干扰较弱；主要挑战是通过跨访问对比确认变化。</td><td class="num">79</td><td>SceneDiff 41 / HSSD 12 / ChangeSim 16 / SceneSmith 10</td></tr>
+              <tr><td><strong>L3 进阶多约束</strong></td><td>存在同类、同功能或同区域候选，需要空间、语义或组合约束联合消歧。</td><td class="num">29</td><td>SceneDiff 5 / HSSD 3 / ChangeSim 15 / SceneSmith 6</td></tr>
+              <tr><td><strong>L4 复杂组合推理</strong></td><td>多步约束叠加多个强干扰；当前共 18 条。</td><td class="num">18</td><td>SceneDiff 4 / HSSD 5 / ChangeSim 5 / SceneSmith 4</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <div class="home-grid">
+      <article class="home-card card">
+        <div class="home-card-head"><h3>SceneDiff — 真实世界数据集</h3><span class="badge domain-real">真实世界 · Real-world</span></div>
+        <div class="home-media-grid">
+          <figure><img loading="lazy" src="assets/dataset_previews/scenediff_visit_a.jpg" alt="SceneDiff 访问 A 原始帧示例"><figcaption>真实视频帧（访问 A）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/scenediff_visit_b.jpg" alt="SceneDiff 访问 B 原始帧示例"><figcaption>真实视频帧（访问 B）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/scenediff_mask_a.jpg" alt="SceneDiff 官方对象 Mask 示例 A"><figcaption>官方对象 Mask（A：炉灶上的锅盖）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/scenediff_mask_b.jpg" alt="SceneDiff 官方对象 Mask 示例 B"><figcaption>官方对象 Mask（B：台面上的同一锅盖）</figcaption></figure>
+        </div>
+        <div class="home-data">
+          <div class="home-data-title">数据量（本地已校验）</div>
+          <div class="home-data-grid">
+            <div class="home-data-item"><strong>105</strong><span>val_split 场景对（50 varied + 55 kitchen；本地全量 355 个场景对）</span></div>
+            <div class="home-data-item"><strong>49,632</strong><span>访问帧（视频1 24,406 + 视频2 25,226）</span></div>
+            <div class="home-data-item"><strong>105</strong><span>segments.pkl 官方对象级 Mask（COCO RLE）+ in_video1/2 存在标记</span></div>
+            <div class="home-data-item"><strong>50</strong><span id="home-real-quality">active QA（来自 val 中 33 个场景对；20/20 矩阵单元格；优先推荐 23 / 可选 26 / 待核验 1）</span></div>
+            <div class="home-data-item"><strong>300 / 276</strong><span>active QA 关键帧条目 / 去重原图（每条 6 帧；另有 75 张叠加图）</span></div>
+          </div>
+        </div>
+        <p><strong>数据集是什么：</strong>SceneDiff 是真实室内场景的成对访问数据（手持设备在室内拍摄的两次访问视频），包含住宅厨房、客厅、卧室、浴室、办公室、商店等场景。当前 QA 只使用官方 <code>val_split.json</code> 验证集（105 个场景对），<strong>未使用 test_split</strong>。</p>
+        <p><strong>包含什么：</strong>每个序列对提供两次访问的原始视频帧，以及官方对象级稠密分割 Mask（COCO RLE）、对象标签与 <code>in_video1</code>/<code>in_video2</code> 存在性标记；目标对象级 Mask 是官方标注真值（<code>is_official_instance_gt=true</code>），缺失访问不伪造 Mask。</p>
+        <p><strong>覆盖的 QA：</strong>active <strong id="home-real-count">50</strong> 条，覆盖全部 20/20 个 Query Theme（T1 基础/T2 空间/T3 语义/T4 组合）× Change Type（Add/Remove/Relocation/Replacement/State Change）单元格，每格至少 2 条（含 4 条新 L4 多跳/比较推理题）；包含基于官方对象 Mask 的空间指代、功能语义、属性与组合推理问题；替代与状态变化为基于官方 Mask/存在标记的操作性视觉定义，仍待人工审核。</p>
+        <p class="home-note">限制：VLM 消融未运行，VGGT 几何未运行，人工审核 pending。</p>
+        <div class="home-actions"><button class="primary home-enter" id="home-enter-real-world" type="button">进入真实世界数据集 QA</button></div>
+      </article>
+
+      <article class="home-card card">
+        <div class="home-card-head"><h3>Argos-CD-HSSD — 仿真数据集（子分支）</h3><span class="badge domain-sim">仿真 · Simulation</span></div>
+        <div class="home-media-grid">
+          <figure><img loading="lazy" src="assets/dataset_previews/hssd_visit_a.jpg" alt="HSSD 访问 A 帧示例"><figcaption>访问 A 帧（客厅；红抱枕尚未出现）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/hssd_target_overlay.jpg" alt="HSSD 访问 B 帧与派生目标 Mask 示例"><figcaption>访问 B + 派生目标 Mask（新增红抱枕）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/hssd_dining_overlay.jpg" alt="HSSD 新增餐椅与派生 Mask 示例"><figcaption>另一场景示例：新增餐椅 + 派生 Mask</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/hssd_official_change_mask.jpg" alt="HSSD 官方二值变化 Mask 示例"><figcaption>官方二值变化 Mask（白色像素 = 变化区域）</figcaption></figure>
+        </div>
+        <div class="home-data">
+          <div class="home-data-title">数据量（本地已校验）</div>
+          <div class="home-data-grid">
+            <div class="home-data-item"><strong>142</strong><span>训练场景（QA 来源；每场景 3 个状态快照 scene0/1/2）</span></div>
+            <div class="home-data-item"><strong>426 / 524,740</strong><span>训练访问视频 / 帧（scene*_frames）</span></div>
+            <div class="home-data-item"><strong>25</strong><span>本地测试场景（75 访问视频；当前 QA 未使用）</span></div>
+            <div class="home-data-item"><strong>20</strong><span id="home-hssd-quality">active QA（来自 train 的 3 个场景；8/20 可用单元格；优先推荐 20）</span></div>
+            <div class="home-data-item"><strong>109 / 87</strong><span>active QA 关键帧条目 / 去重原图（每条 5–6 帧；另有 16 张叠加图）</span></div>
+          </div>
+        </div>
+        <p><strong>数据集是什么：</strong>Argos-CD-HSSD 来自 Habitat Synthetic Scenes Dataset（HSSD）的仿真室内房屋，使用 Argos-CD 提供的 train 划分状态。每个房屋的状态由“可移动物体子集快照”生成（<code>remove_openings=false</code>），因此真正可靠的标注变化只有物体出现（addition）与消失（removal）。</p>
+        <p><strong>包含什么：</strong>官方提供的逐帧二值变化 Mask（仅静态/变化二值，没有实例 Mask），以及帧图像与场景元数据；本页面使用官方二值变化 Mask 派生的单个连通域或区域并集作为目标 Mask（<code>is_official_instance_gt=false</code>，<strong>不是官方实例真值</strong>）。</p>
+        <p><strong>覆盖的 QA：</strong>active <strong id="home-hssd-count">20</strong> 条，填满全部 8 个 Query Theme × {Add, Remove} 可用单元格（每格 ≥2 条）；12 个 Relocation/Replacement/State Change 单元格在 HSSD 中不可用且未伪造。问题为简单自然指代，使用同类型/同功能候选与跨访问比较。</p>
+        <p class="home-note">存储位置：数据/资产/审核文件与 ChangeSim 分支分开保存；人工审核 pending，无 VLM/VGGT/GPU。</p>
+        <div class="home-actions"><button class="primary home-enter" id="home-enter-simulation-hssd" type="button">进入 Argos-CD-HSSD 仿真 QA</button></div>
+      </article>
+
+      <article class="home-card card">
+        <div class="home-card-head"><h3>ChangeSim — 仿真数据集（新子分支）</h3><span class="badge domain-changesim">仿真 · ChangeSim</span></div>
+        <div class="home-media-grid">
+          <figure><img loading="lazy" src="assets/dataset_previews/changesim_t0.jpg" alt="ChangeSim t0 参考视图示例"><figcaption>t0 参考视图（按帧号与 Query 序列帧配对）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/changesim_query_overlay.jpg" alt="ChangeSim Query 序列帧与派生目标 Mask 示例"><figcaption>Query 序列帧 + 派生目标 Mask（新增红色桶）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/changesim_change_segmentation.png" alt="ChangeSim 官方变化分割示例"><figcaption>官方变化分割（0 static / 1 add / 2 remove / 3 rotated / 4 replace）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/changesim_semantic_segmentation.png" alt="ChangeSim 官方语义分割示例"><figcaption>官方语义分割（32 类）</figcaption></figure>
+        </div>
+        <div class="home-data">
+          <div class="home-data-title">数据量（本地已校验）</div>
+          <div class="home-data-grid">
+            <div class="home-data-item"><strong>24</strong><span>Query_Seq_Test 序列（4 仓库 × 2 序列 × 3 条件：normal / dark / dust）</span></div>
+            <div class="home-data-item"><strong>26,291</strong><span>Query 序列帧（待与 t0 参考视图比较；normal 8 序列 8,212 帧用于 QA）</span></div>
+            <div class="home-data-item"><strong>6 类</strong><span>逐帧文件：RGB / t0 参考视图 / 变化分割 / 语义分割 / depth / pose</span></div>
+            <div class="home-data-item"><strong>36</strong><span id="home-changesim-quality">active QA（来自 8 条 normal 序列；16/20 可用单元格；优先推荐 17 / 可选 19）</span></div>
+            <div class="home-data-item"><strong>216 / 192</strong><span>active QA 关键帧条目 / 去重原图（每条 6 帧；另有 48 张叠加图）</span></div>
+          </div>
+        </div>
+        <p><strong>数据集是什么：</strong>ChangeSim 是工业仓库/室内环境的合成序列数据集（仿真渲染）。本次上传并已校验的是官方 <code>Query_Seq_Test</code> 测试集压缩包，含 4 个仓库（Warehouse_6–9）× 2 条基础序列（Seq_0/Seq_1）× 3 种条件（正常、dark、dust），共 <strong>24 条序列</strong>、26,291 个 Query 序列帧（即每个序列中待与 t0 初始参考视图比较的查询侧帧，不是 GVC-QA 的问题帧）。QA 使用其中 8 条正常序列；dark/dust 为同场景光照变体，已记录但不重复造题。</p>
+        <p><strong>包含什么：</strong>每帧提供 Query 序列 RGB 帧、按帧号配对的初始参考视图 <code>t0/rgb</code>（官方 loader 说明 t0 与查询帧并非像素级对齐）、官方变化类型分割 <code>change_segmentation</code>（调色板：0 static，1 add，2 remove，3 rotated，4 replace）、语义分割 <code>semantic_segmentation</code>、深度与相机位姿；无实例 Mask，本页面目标定位使用官方变化分割中目标连通域（或文档化的两连通域并集）派生 Mask（非官方实例真值），t0 侧 Mask 为配准反变换的近似区域。</p>
+        <p><strong>覆盖的 QA：</strong>ChangeSim 子分支 active <strong id="home-changesim-count">36</strong> 条 = 4 个 Query Theme（T1–T4）× {Addition, Removal, Relocation（官方 rotated 映射并保留官方标签）, Replacement} × 每格 ≥2 条，填满 16/20 个单元格；ChangeSim 没有 <code>state_change</code> 官方类别，4 个 State Change 单元格结构性不可用且未伪造。数据、资产、Annotation、Metadata 与人工审核文件均独立存放于 <code>simulation_changesim</code> 子分支。</p>
+        <p class="home-note">限制：ChangeSim 仅使用本地 Query_Seq_Test 测试集（不使用 Train 划分）；t0 参考视图非像素级对齐；人工审核 pending，无 VLM/VGGT/GPU。</p>
+        <div class="home-actions"><button class="primary home-enter" id="home-enter-simulation-changesim" type="button">进入 ChangeSim 仿真 QA</button></div>
+      </article>
+
+      <article class="home-card card">
+        <div class="home-card-head"><h3>Argos-CD-SceneSmith — 仿真数据集（新子分支）</h3><span class="badge domain-scenesmith">仿真 · SceneSmith</span></div>
+        <div class="home-media-grid">
+          <figure><img loading="lazy" src="assets/dataset_previews/scenesmith_visit_a.jpg" alt="SceneSmith 原始访问帧示例"><figcaption>真实访问帧（卧室；scene_040 visit 1）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/scenesmith_target_overlay.jpg" alt="SceneSmith 目标帧与派生连通域 Mask 示例"><figcaption>目标帧 + 派生连通域 Mask（新增落地灯）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/scenesmith_living_room.jpg" alt="SceneSmith 客厅原始帧示例"><figcaption>另一场景示例（客厅；scene_012）</figcaption></figure>
+          <figure><img loading="lazy" src="assets/dataset_previews/scenesmith_official_change_mask.jpg" alt="SceneSmith 官方二值变化 Mask 示例"><figcaption>官方二值变化 Mask（白色像素 = 新增物体）</figcaption></figure>
+        </div>
+        <div class="home-data">
+          <div class="home-data-title">数据量（本地已校验）</div>
+          <div class="home-data-grid">
+            <div class="home-data-item"><strong>174</strong><span>训练场景（house 24 + room 150；每场景 3 个状态快照 scene0/1/2）</span></div>
+            <div class="home-data-item"><strong>522 / 120,531</strong><span>训练访问视频 / 帧（scene*_frames，512×512）</span></div>
+            <div class="home-data-item"><strong>30</strong><span>本地测试场景（90 访问视频 / 17,724 帧；当前 QA 未使用）</span></div>
+            <div class="home-data-item"><strong>20</strong><span id="home-scenesmith-quality">active QA（来自 train 的 13 个 room 场景；8/20 可用单元格；优先推荐 14 / 可选 6）</span></div>
+            <div class="home-data-item"><strong>120 / 96</strong><span>active QA 关键帧条目 / 去重原图（每条 6 帧；另有 16 张叠加图）</span></div>
+          </div>
+        </div>
+        <p><strong>数据集是什么：</strong>Argos-CD-SceneSmith 是程序化生成的室内场景（house 与 room 两个子集）仿真数据，来自 Argos-CD。每个场景提供 3 个状态快照（scene0/1/2），状态间仅保持同一场景的物体子集（随机保留约 75% 物体，<code>remove_openings=false</code>），因此真实可靠的变化标注只有物体出现（addition）与消失（removal）。</p>
+        <p><strong>包含什么：</strong>官方提供逐帧 RGB、双向二值变化 Mask（<code>change_mask_scene{a}_to_scene{b}_frames</code>，仅静态/变化二值，没有实例 Mask）、view-match 官方匹配文件（<code>view_match_default_*.npz</code>）和共享场景坐标系的相机轨迹（<code>default_trajectory_0k.json</code>）；无原始 <code>scene*.mp4</code>，本页面视频由官方帧序列编码为全 I 帧 H.264。目标 Mask 为官方二值变化 Mask 的单个连通域派生（<code>is_official_instance_gt=false</code>，<strong>不是官方实例真值</strong>），部分连通域触及图像边界已在 QA/annotation 中记录，缺失访问不伪造 Mask。</p>
+        <p><strong>覆盖的 QA：</strong>active <strong id="home-scenesmith-count">20</strong> 条 = 4 个 Query Theme（T1–T4）× {Addition, Removal} × 每格 ≥2 条，填满 8/20 个可用单元格；12 个 Relocation/Replacement/State Change 单元格在 SceneSmith 物体子集快照中结构性不可用且未伪造。数据、资产、Annotation、Metadata 与人工审核文件独立存放于 <code>simulation_scenesmith</code> 子分支。</p>
+        <p class="home-note">限制：QA 仅使用 train 的 room 子集（13 个场景），未使用 test；无官方实例 Mask；人工审核 pending，无 VLM/VGGT/GPU。</p>
+        <div class="home-actions"><button class="primary home-enter" id="home-enter-simulation-scenesmith" type="button">进入 Argos-CD-SceneSmith 仿真 QA</button></div>
+      </article>
+    </div>
+
+    <div class="home-method card">
+      <h3>审核与数据结构说明</h3>
+      <ul>
+        <li><strong>真实世界分支：</strong>SceneDiff 验证集（官方对象级 Mask/存在标记），页面提供每个 QA 的英文问题、英文答案及中文翻译、四项质量检查、视频定位、关键帧、候选物体和人工审核。</li>
+        <li><strong>仿真分支：</strong>按数据集拆分为 Argos-CD-HSSD（20 条）、ChangeSim（36 条）与 Argos-CD-SceneSmith（20 条）三个独立子分支；各自使用独立 JSON 数据、截图/关键帧/裁剪视频资产、annotations、metadata 和人工审核结果文件（<code>qa/human_review_results_simulation*.json</code>），不会混存。</li>
+        <li><strong>质量规则：</strong>每条 QA 记录四项质量检查与质量层级；Q1/Q2 为“能”的单视频捷径样本已删除，“部分能”保留；问题保持简洁，避免过细物体描述；目标缺失的访问不伪造 Mask。</li>
+        <li><strong>诚实性：</strong>所有 difficulty 为 proposed（<code>difficulty_verified=null</code>）；VLM 单/双视频消融与 VGGT 几何未运行；人工审核 pending。机器检查只验证结构/标注/资产一致性，不等同于人工审核。</li>
+        <li><strong>关键帧说明：</strong>页面每条 QA 展示构建/审核时使用的选定关键帧（目标、上下文与候选证据），而不是把整段视频逐帧输入；数据集卡片显示 active QA 关键帧条目 / 去重原图及叠加图数量。</li>
+      </ul>
+    </div>
+  </section>
+
+  <div id="qa-layout" class="layout hidden">
+    <aside class="sidebar">
+      <div class="filter-box">
+        <h2>数据集分支</h2>
+        <div class="version-switch" role="group" aria-label="真实世界数据集分支">
+          <button id="dataset-real-world" class="ver-btn active" type="button">真实世界 · SceneDiff（50 条）</button>
+        </div>
+        <div class="branch-label">仿真数据集分支（按数据集分开保存）</div>
+        <div class="version-switch simulation-subbranches" role="group" aria-label="仿真数据集子分支">
+          <button id="dataset-simulation" class="ver-btn" type="button">仿真 · Argos-CD-HSSD（20 条）</button>
+          <button id="dataset-simulation-changesim" class="ver-btn" type="button">仿真 · ChangeSim（<span id="sidebar-changesim-count">36</span> 条）</button>
+          <button id="dataset-simulation-scenesmith" class="ver-btn" type="button">仿真 · Argos-CD-SceneSmith（<span id="sidebar-scenesmith-count">20</span> 条）</button>
+        </div>
+        <div class="quality-branch-box" role="group" aria-label="质量分支">
+          <div class="branch-label">质量分支（快速区分优先推荐 / 可选）</div>
+          <div id="quality-branch-switch" class="version-switch quality-branches">
+            <button id="quality-all" class="ver-btn active" type="button">全部 <span id="qcount-all">—</span></button>
+            <button id="quality-strong" class="ver-btn" type="button">优先推荐 <span id="qcount-strong">—</span></button>
+            <button id="quality-optional" class="ver-btn" type="button">可选（需增强候选干扰） <span id="qcount-optional">—</span></button>
+            <button id="quality-manual" class="ver-btn" type="button">待人工核验 <span id="qcount-manual">—</span></button>
+          </div>
+        </div>
+        <div class="difficulty-branch-box" role="group" aria-label="难度分支">
+          <div class="branch-label">难度分支（proposed 难度层级）</div>
+          <div id="difficulty-branch-switch" class="version-switch difficulty-branches">
+            <button id="difficulty-all" class="ver-btn active" type="button">全部 <span id="dcount-all">—</span></button>
+            <button id="difficulty-l2" class="ver-btn" type="button">L2 基础跨访问 <span id="dcount-l2">—</span></button>
+            <button id="difficulty-l3" class="ver-btn" type="button">L3 进阶多约束 <span id="dcount-l3">—</span></button>
+            <button id="difficulty-l4" class="ver-btn" type="button">L4 复杂组合推理 <span id="dcount-l4">—</span></button>
+          </div>
+        </div>
+        <div class="matrix-box">
+          <h2 id="matrix-title">真实世界数据集 QA 矩阵（SceneDiff，50 条）</h2>
+          <div class="matrix-sub">Query Theme（合并 T1–T4）× Change Type</div>
+          <div id="qa-matrix" class="qa-matrix" aria-label="Query Theme × Change Type 矩阵"></div>
+          <div id="matrix-status" class="matrix-status"></div>
+        </div>
+        <h2>筛选</h2>
+        <label>Query Theme（合并 T1–T4）
+          <select id="filter-qtype">
+            <option value="all">全部 Query Theme</option>
+            <option value="T1">T1 基础指代（Q0/Q4）</option>
+            <option value="T2">T2 空间指代（Q1/Q2/Q3）</option>
+            <option value="T3">T3 语义指代（Q5）</option>
+            <option value="T4">T4 组合指代（Q6）</option>
+          </select>
+        </label>
+        <label>Change Type
+          <select id="filter-ctype">
+            <option value="all">全部变化类型</option>
+            <option value="addition">新增（Addition）</option>
+            <option value="removal">移除（Removal）</option>
+            <option value="relocation">移动（Relocation）</option>
+            <option value="replacement">替换（Replacement）</option>
+            <option value="state_change">状态变化（State Change）</option>
+          </select>
+        </label>
+        <label>审核状态
+          <select id="filter-status">
+            <option value="all">全部状态</option>
+            <option value="pending_human_review">待人工审核</option>
+            <option value="accepted">人工已接受</option>
+            <option value="rejected">人工已拒绝</option>
+            <option value="needs_revision">需要修改</option>
+          </select>
+        </label>
+        <button id="reset-filters" class="secondary">重置筛选</button>
+        <div id="filtered-keyframe-summary" class="frame-summary" aria-live="polite"></div>
+      </div>
+      <div id="qa-list" class="qa-list"></div>
+    </aside>
+
+    <main id="main-panel" class="main-panel">
+      <div id="empty-state" class="empty-state">请从左侧选择一条 QA。</div>
+      <div id="detail" class="detail hidden">
+        <section class="card">
+          <div class="qa-head">
+            <div>
+              <h2 id="qa-title">—</h2>
+              <div id="qa-badges" class="badges"></div>
+            </div>
+            <div id="qa-status-right" class="status-right"></div>
+          </div>
+          <div class="question-block">
+            <div class="label">英文问题（Query）</div>
+            <div id="question-en" class="question"></div>
+            <div class="zh-translation question-zh-row"><span class="zh-label">中文翻译</span><span id="question-zh" class="zh-text"></span></div>
+          </div>
+          <div class="answer-grid">
+            <div>
+              <div class="label">简短答案（Answer Text）</div>
+              <div id="short-answer" class="answer short"></div>
+              <div class="zh-translation"><span class="zh-label">中文翻译</span><span id="short-answer-zh" class="zh-text"></span></div>
+            </div>
+            <div>
+              <div class="label">完整答案</div>
+              <div id="full-answer" class="answer"></div>
+              <div class="zh-translation"><span class="zh-label">中文翻译</span><span id="full-answer-zh" class="zh-text"></span></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="four-check-section" class="card">
+          <h3>QA 四项质量检查 <span class="muted small-text">（历史信息 / 单视频捷径 / 实例指代 / 跨访问推理）</span></h3>
+          <div id="four-check-box"></div>
+        </section>
+
+        <section id="difficulty-analysis-section" class="card">
+          <h3>难度判定分析 <span class="muted small-text">（每个 QA 的 proposed 难度判定依据；未人工/VLM 验证）</span></h3>
+          <div id="difficulty-analysis-box"></div>
+        </section>
+
+        <section id="evidence-input-section" class="card">
+          <h3>证据输入 <span class="muted small-text">（本 QA 构建/审核时使用的选定证据：关键帧、候选截图、Mask/bbox、匹配/对比帧与官方标注来源）</span></h3>
+          <div id="evidence-input-box"></div>
+        </section>
+
+        <section class="card">
+          <div class="toolbar">
+            <label><input type="checkbox" id="toggle-rgb" checked> 原始 RGB</label>
+            <label><input type="checkbox" id="toggle-orig-mask"> 原始二值变化 Mask</label>
+            <label><input type="checkbox" id="toggle-target-mask" checked> 目标 Mask</label>
+            <label><input type="checkbox" id="toggle-target-bbox" checked> 目标边界框</label>
+            <label><input type="checkbox" id="toggle-keyframes" checked> 关键帧</label>
+            <label><input type="checkbox" id="toggle-matched" checked> 匹配/对比帧</label>
+            <label><input type="checkbox" id="toggle-trajectory" checked> 相机轨迹</label>
+          </div>
+          <div id="qa-keyframe-summary" class="qa-frame-summary"></div>
+          <div class="video-grid">
+            <div class="video-panel">
+              <div class="video-header">
+                <h3>视频 A <span id="video-a-visit-label" class="muted"></span></h3>
+                <span id="video-a-status" class="frame-status">—</span>
+              </div>
+              <div class="video-wrap">
+                <video id="video-a" controls playsinline preload="auto"></video>
+                <canvas id="canvas-a" width="512" height="512"></canvas>
+              </div>
+              <div class="video-meta">
+                <span id="video-a-time">帧 —</span>
+                <span id="video-a-match"></span>
+                <button class="small" id="jump-a-target">跳到目标关键帧</button>
+              </div>
+              <div class="timeline-bar" id="timeline-a" title="点击时间轴跳到对应帧">
+                <span class="timeline-fill" id="timeline-fill-a"></span>
+                <span class="timeline-marker" id="timeline-marker-a"></span>
+              </div>
+            </div>
+            <div class="video-panel">
+              <div class="video-header">
+                <h3>视频 B <span id="video-b-visit-label" class="muted"></span></h3>
+                <span id="video-b-status" class="frame-status">—</span>
+              </div>
+              <div class="video-wrap">
+                <video id="video-b" controls playsinline preload="auto"></video>
+                <canvas id="canvas-b" width="512" height="512"></canvas>
+              </div>
+              <div class="video-meta">
+                <span id="video-b-time">帧 —</span>
+                <span id="video-b-match"></span>
+                <button class="small" id="jump-b-target">跳到目标关键帧</button>
+              </div>
+              <div class="timeline-bar" id="timeline-b" title="点击时间轴跳到对应帧">
+                <span class="timeline-fill" id="timeline-fill-b"></span>
+                <span class="timeline-marker" id="timeline-marker-b"></span>
+              </div>
+            </div>
+          </div>
+          <p class="note" id="video-note">绿色框 = 目标/来源边界框，红色 Mask = 目标区域；蓝色虚线框 = 目标缺席时的对比关键帧（不伪造 Mask）。两视频相同时间戳不代表空间对应。</p>
+        </section>
+
+        <section id="trajectory-section" class="card">
+          <h3>共享相机轨迹 <span class="muted small-text">（两视频位于同一存储场景坐标系；俯视 X–Z；等比例；单位/轴方向未验证）</span></h3>
+          <div class="trajectory-layout">
+            <div class="trajectory-canvas-wrap">
+              <canvas id="trajectory-canvas" width="920" height="570" aria-label="视频 A 与视频 B 共享坐标系中的相机轨迹"></canvas>
+              <div id="trajectory-status" class="trajectory-status">正在加载轨迹…</div>
+            </div>
+            <div class="trajectory-side">
+              <div id="trajectory-legend" class="trajectory-legend"></div>
+              <div id="trajectory-readout" class="trajectory-readout"></div>
+              <div class="evidence-meta" id="trajectory-source-note">来自两次访问的相机位置，绘制在同一场景坐标系中。点击轨迹附近可跳转到对应帧。</div>
+              <div class="evidence-meta" id="trajectory-unit-note">存储坐标单位与轴方向未验证；仅展示运动几何。</div>
+              <div class="evidence-meta hidden" id="trajectory-unavailable-note">该 SceneDiff 序列对没有存储相机轨迹；未伪造轨迹。</div>
+              <div class="evidence-meta"><a id="trajectory-static-link" href="#" target="_blank" rel="noopener">打开静态全访问轨迹图</a></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="keyframe-section" class="card">
+          <h3>已选关键帧 <span class="muted small-text">（含目标、上下文与候选证据）</span></h3>
+          <div id="keyframe-strip" class="keyframe-strip"></div>
+        </section>
+
+        <section id="matched-section" class="card">
+          <h3>匹配视角 / 对比关键帧 <span class="muted small-text">（目标缺席的角色显示对比关键帧；SceneDiff 不伪造匹配视角）</span></h3>
+          <div id="matched-info"></div>
+        </section>
+
+        <section id="v2-candidates-section" class="card v2-only hidden">
+          <h3>候选物体 <span class="muted small-text">（目标与同类型/上下文干扰物；截图为真实帧；待人工审核）</span></h3>
+          <div id="v2-candidate-list" class="v2-candidate-grid"></div>
+        </section>
+
+        <section id="v3-candidate-section" class="card v3-only hidden">
+          <h3>候选物体 <span class="muted small-text">（目标与同类型/上下文干扰物；截图为真实 SceneDiff 帧；待人工审核）</span></h3>
+          <div id="v3-candidate-list" class="v2-candidate-grid"></div>
+        </section>
+
+        <section class="card">
+          <h3>人工审核 <span class="muted small-text">（Claude/机器检查不等同于人工审核）</span></h3>
+          <div class="review-row">
+            <div id="current-review" class="review-current"></div>
+            <div class="review-form">
+              <label>审核人 <input id="reviewer-name" type="text" placeholder="导师 / 审核人姓名" value="advisor"></label>
+              <div class="review-options">
+                <label><input type="radio" name="review-status" value="accepted"> 接受</label>
+                <label><input type="radio" name="review-status" value="rejected"> 拒绝</label>
+                <label><input type="radio" name="review-status" value="needs_revision"> 需要修改</label>
+              </div>
+              <div id="v2-review-checklist" class="v2-review-checklist hidden">
+                <div class="label" id="review-checklist-label">人工审核清单（待审核；每项为 是/否/不确定）</div>
+                <div class="v2-checklist-grid">
+                  <label>变化事件真实
+                    <select data-checklist="change_event_real"><option value="">—</option><option value="yes">是</option><option value="no">否</option><option value="unsure">不确定</option></select></label>
+                  <label>问题直接泄露答案
+                    <select data-checklist="query_directly_reveals_answer"><option value="">—</option><option value="yes">是</option><option value="no">否</option><option value="unsure">不确定</option></select></label>
+                  <label>需要跨访问对比
+                    <select data-checklist="requires_cross_visit"><option value="">—</option><option value="yes">是</option><option value="no">否</option><option value="unsure">不确定</option></select></label>
+                  <label>空间约束必要
+                    <select data-checklist="spatial_constraint_necessary"><option value="">—</option><option value="yes">是</option><option value="no">否</option><option value="unsure">不确定</option></select></label>
+                  <label>语义/功能约束必要
+                    <select data-checklist="semantic_constraint_necessary"><option value="">—</option><option value="yes">是</option><option value="no">否</option><option value="unsure">不确定</option></select></label>
+                  <label>目标实例唯一
+                    <select data-checklist="target_unique"><option value="">—</option><option value="yes">是</option><option value="no">否</option><option value="unsure">不确定</option></select></label>
+                  <label>Grounding 标注正确
+                    <select data-checklist="grounding_correct"><option value="">—</option><option value="yes">是</option><option value="no">否</option><option value="unsure">不确定</option></select></label>
+                  <label>问题表达自然
+                    <select data-checklist="question_natural"><option value="">—</option><option value="yes">是</option><option value="no">否</option><option value="unsure">不确定</option></select></label>
+                  <label>推理难度合理
+                    <select data-checklist="reasoning_difficulty_reasonable"><option value="">—</option><option value="yes">是</option><option value="no">否</option><option value="unsure">不确定</option></select></label>
+                </div>
+              </div>
+              <textarea id="review-comment" rows="3" placeholder="评论 / 修改意见…"></textarea>
+              <div class="review-actions">
+                <button id="save-review">保存人工审核</button>
+                <span id="review-save-msg" class="muted"></span>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script src="app.js?v=28"></script>
+</body>
+</html>
