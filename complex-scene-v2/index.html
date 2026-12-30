@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HSSD Complex Scene Pilot v2 — Scene Review Viewer (Offline Planning Preview)</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>HSSD Complex Scene Pilot v2 — 场景审核 Viewer</h1>
+    <p class="sub">仅专注<strong>复杂场景状态与变化事件构造</strong>（多状态、局部物体群组、多事件关联、物理/状态离线合法性）。<strong>不包含 QA 生成/矩阵/难度标注</strong>；保留原 126 条 GVC-QA 与 HSSD-Extended Pilot v1。</p>
+  </div>
+  <div class="offline-banner">Offline Scene Planning Preview · 非 Habitat-Sim 真实渲染</div>
+</header>
+<nav id="tabs" class="tabs">
+  <button data-tab="overview" class="active">1. Dataset Overview</button>
+  <button data-tab="states">2. Scene State Comparison</button>
+  <button data-tab="groups">3. Local Group Viewer</button>
+  <button data-tab="events">4. Multi-event Viewer</button>
+  <button data-tab="counterfactual">5. Counterfactual Viewer</button>
+  <button data-tab="trajectory">6. Trajectory Viewer</button>
+  <button data-tab="review">7. Scene Review</button>
+</nav>
+<main>
+  <section id="tab-overview" class="tab-panel active"></section>
+  <section id="tab-states" class="tab-panel"><div id="states-controls" class="controls"></div><div class="split"><div class="canvas-card"><h3>Before / After 俯视布局（Offline Scene Planning Preview）</h3><canvas id="states-canvas" width="1200" height="560"></canvas><div class="legend" id="states-legend"></div></div><div class="side-card" id="states-details"></div></div></section>
+  <section id="tab-groups" class="tab-panel"><div id="groups-controls" class="controls"></div><div class="split"><div class="canvas-card"><h3>局部群组高亮（Offline Scene Planning Preview）</h3><canvas id="groups-canvas" width="900" height="500"></canvas><div id="groups-list" class="card-list"></div></div><div class="side-card" id="groups-details"></div></div></section>
+  <section id="tab-events" class="tab-panel"><div id="events-controls" class="controls"></div><div class="split"><div class="canvas-card"><h3>多事件布局与事件关联（Offline Scene Planning Preview）</h3><canvas id="events-canvas" width="900" height="500"></canvas><div id="events-list" class="card-list"></div></div><div class="side-card" id="events-details"></div></div></section>
+  <section id="tab-counterfactual" class="tab-panel"></section>
+  <section id="tab-trajectory" class="tab-panel"><div id="trajectory-controls" class="controls"></div><div class="split"><div class="canvas-card"><h3>双访问完整轨迹与变化对象位置（官方完整轨迹；非目标导向）</h3><canvas id="trajectory-canvas" width="1000" height="560"></canvas><div class="legend" id="trajectory-legend"></div></div><div class="side-card" id="trajectory-details"></div></div></section>
+  <section id="tab-review" class="tab-panel"></section>
+</main>
+<footer class="footer">Offline planning data only · AABB/support heuristics ≠ mesh/navmesh/physics validation · Render/grounding/human review pending · 本页不生成任何 Question / Answer / QA Grounding。<a href="../human_scene_review_template.json" target="_blank">场景审核模板</a></footer>
+<script src="app.js"></script>
+</body>
+</html>
