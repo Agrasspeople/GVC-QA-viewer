@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HSSD Complex Scene Pilot v2 — Scene Review Viewer (Offline Planning Preview)</title>
+<title>HSSD Complex Scene Pilot v2 — Scene Review Viewer（审核修正版 · Offline Planning Preview）</title>
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
 <header class="topbar">
   <div>
-    <h1>HSSD Complex Scene Pilot v2 — 场景审核 Viewer</h1>
-    <p class="sub">仅专注<strong>复杂场景状态与变化事件构造</strong>（多状态、局部物体群组、多事件关联、物理/状态离线合法性）。<strong>不包含 QA 生成/矩阵/难度标注</strong>；保留原 126 条 GVC-QA 与 HSSD-Extended Pilot v1。</p>
+    <h1>HSSD Complex Scene Pilot v2 — 场景审核 Viewer（审核后针对性修正版）</h1>
+    <p class="sub">仅专注<strong>复杂场景状态与变化事件构造</strong>（多状态复用、局部同类/同功能上下文、严格跨事件关联、身份歧义审计、反事实状态一致性、完整轨迹覆盖/间隙离线审计）。<strong>不生成任何 QA/问答/矩阵/难度标注</strong>；保留历史 126 条 GVC-QA、Pilot v1 与修正前快照。</p>
   </div>
-  <div class="offline-banner">Offline Scene Planning Preview · 非 Habitat-Sim 真实渲染</div>
+  <div class="offline-banner">Offline Scene Planning Preview · 非 Habitat-Sim 真实渲染<br><span class="banner-sub">Scene review pending · render/navmesh/mesh pending</span></div>
 </header>
 <nav id="tabs" class="tabs">
   <button data-tab="overview" class="active">1. Dataset Overview</button>
@@ -25,14 +25,48 @@
 </nav>
 <main>
   <section id="tab-overview" class="tab-panel active"></section>
-  <section id="tab-states" class="tab-panel"><div id="states-controls" class="controls"></div><div class="split"><div class="canvas-card"><h3>Before / After 俯视布局（Offline Scene Planning Preview）</h3><canvas id="states-canvas" width="1200" height="560"></canvas><div class="legend" id="states-legend"></div></div><div class="side-card" id="states-details"></div></div></section>
-  <section id="tab-groups" class="tab-panel"><div id="groups-controls" class="controls"></div><div class="split"><div class="canvas-card"><h3>局部群组高亮（Offline Scene Planning Preview）</h3><canvas id="groups-canvas" width="900" height="500"></canvas><div id="groups-list" class="card-list"></div></div><div class="side-card" id="groups-details"></div></div></section>
-  <section id="tab-events" class="tab-panel"><div id="events-controls" class="controls"></div><div class="split"><div class="canvas-card"><h3>多事件布局与事件关联（Offline Scene Planning Preview）</h3><canvas id="events-canvas" width="900" height="500"></canvas><div id="events-list" class="card-list"></div></div><div class="side-card" id="events-details"></div></div></section>
+  <section id="tab-states" class="tab-panel">
+    <div id="states-controls" class="controls"></div>
+    <div class="split">
+      <div class="canvas-card"><h3>Before / After 俯视布局（Offline Scene Planning Preview — 非真实 RGB）</h3><canvas id="states-canvas" width="1200" height="560"></canvas><div class="legend" id="states-legend"></div></div>
+      <div class="side-card" id="states-details"></div>
+    </div>
+  </section>
+  <section id="tab-groups" class="tab-panel">
+    <div id="groups-controls" class="controls"></div>
+    <div class="card">
+      <h3>局部群组真实放大视图（Before / After · 同坐标比例 · Offline X–Z 俯视；非 Habitat-Sim RGB）</h3>
+      <div class="grid2 zoom-grid">
+        <div><canvas id="groups-zoom-a" width="520" height="430"></canvas><div class="muted" id="groups-zoom-a-label"></div></div>
+        <div><canvas id="groups-zoom-b" width="520" height="430"></canvas><div class="muted" id="groups-zoom-b-label"></div></div>
+      </div>
+      <div class="legend" id="groups-zoom-legend"></div>
+      <div id="groups-zoom-details"></div>
+    </div>
+    <div class="split">
+      <div class="canvas-card"><h3>局部群组全场景上下文高亮（Offline Scene Planning Preview）</h3><canvas id="groups-canvas" width="900" height="500"></canvas><div id="groups-list" class="card-list"></div></div>
+      <div class="side-card" id="groups-details"></div>
+    </div>
+  </section>
+  <section id="tab-events" class="tab-panel">
+    <div id="events-controls" class="controls"></div>
+    <div class="split">
+      <div class="canvas-card"><h3>多事件布局、位移/替换/articulated 对比与关联线（Offline Scene Planning Preview）</h3><canvas id="events-canvas" width="900" height="500"></canvas><div class="legend" id="events-legend"></div><div id="events-list" class="card-list"></div></div>
+      <div class="side-card" id="events-details"></div>
+    </div>
+  </section>
   <section id="tab-counterfactual" class="tab-panel"></section>
-  <section id="tab-trajectory" class="tab-panel"><div id="trajectory-controls" class="controls"></div><div class="split"><div class="canvas-card"><h3>双访问完整轨迹与变化对象位置（官方完整轨迹；非目标导向）</h3><canvas id="trajectory-canvas" width="1000" height="560"></canvas><div class="legend" id="trajectory-legend"></div></div><div class="side-card" id="trajectory-details"></div></div></section>
+  <section id="tab-trajectory" class="tab-panel">
+    <div id="trajectory-controls" class="controls"></div>
+    <div class="split">
+      <div class="canvas-card"><h3>双访问完整轨迹与变化对象位置（官方完整轨迹；非目标导向）</h3><canvas id="trajectory-canvas" width="1000" height="560"></canvas><div class="legend" id="trajectory-legend"></div></div>
+      <div class="side-card" id="trajectory-details"></div>
+    </div>
+    <div class="card" id="trajectory-visibility-card"></div>
+  </section>
   <section id="tab-review" class="tab-panel"></section>
 </main>
-<footer class="footer">Offline planning data only · AABB/support heuristics ≠ mesh/navmesh/physics validation · Render/grounding/human review pending · 本页不生成任何 Question / Answer / QA Grounding。<a href="../human_scene_review_template.json" target="_blank">场景审核模板</a></footer>
+<footer class="footer">Offline planning data only · AABB/frustum/LOS heuristics ≠ mesh/navmesh/physics/render validation · 资产图仅为离线 GLB 几何预览（非 Habitat-Sim RGB） · Render/grounding/human review pending · 本页不生成任何 Question / Answer / QA Grounding。<a href="../human_scene_review_template.json" target="_blank">场景审核模板</a></footer>
 <script src="app.js"></script>
 </body>
 </html>
