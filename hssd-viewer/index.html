@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>HSSD Scene Change Viewer</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo">HSSD</div>
+      <div>
+        <h1>HSSD Scene Change Viewer</h1>
+        <div class="subtitle">真实 Habitat-Sim 渲染 · 变化事件 · Grounding · GVC-QA · 人工审核</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <div class="mode-switch" title="Review Mode 显示全部信息；Blind QA Mode 隐藏答案/GT/目标身份">
+        <button id="btn-review-mode" class="mode-btn active">Review Mode</button>
+        <button id="btn-blind-mode" class="mode-btn">Blind QA Mode</button>
+      </div>
+      <button id="btn-export-review" class="btn ghost">导出人工审核 JSON</button>
+      <span id="meta-build" class="meta-chip"></span>
+    </div>
+  </header>
+
+  <div id="honesty-banner" class="banner">
+    <span class="dot warn"></span>
+    <span id="honesty-text">加载中…</span>
+  </div>
+
+  <nav id="main-nav" class="nav"></nav>
+
+  <div class="workspace">
+    <aside id="sidebar" class="sidebar">
+      <div id="sidebar-head"></div>
+      <div id="filters" class="filters"></div>
+      <div id="list" class="list"></div>
+    </aside>
+    <main id="main" class="main">
+      <div class="loading">正在加载真实数据索引…</div>
+    </main>
+  </div>
+</div>
+
+<div id="lightbox" class="lightbox hidden">
+  <div class="lightbox-inner">
+    <button id="lightbox-close" class="btn ghost">✕ 关闭</button>
+    <div class="lightbox-controls">
+      <button id="zoom-out" class="btn ghost">－</button>
+      <span id="zoom-label">100%</span>
+      <button id="zoom-in" class="btn ghost">＋</button>
+    </div>
+    <div class="lightbox-stage"><img id="lightbox-img" alt="original resolution" /></div>
+    <div id="lightbox-caption" class="muted"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="app.js"></script>
+</body>
+</html>
