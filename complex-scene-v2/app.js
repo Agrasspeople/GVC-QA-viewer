@@ -41,13 +41,14 @@ const STAGE_TYPE_LABEL = {
 const S = {
   data: null, view: "overview",
   sceneId: null, pairId: null, eventIdx: 0,
-  workspaceMode: "video", evidenceMode: "rgb",
+  workspaceMode: "video", evidenceMode: "overlay",
   typeFilter: "all",
   contextObjId: null, groupId: null,
   layoutSide: "before", layoutView: null, layoutFit: "scene",
   trajView: null, trajFit: "scene", trajShowRisk: true, trajShowRel: true,
   cfId: "CF_H1", cfMode: "real",
   review: {}, draft: {},
+  motionData: { tracks: {}, side_refs: {} },
   currentFrames: { before: 0, after: 0 },
   pairMaps: {}, eventCache: null,
   explorerBuilt: false, explorerPopulated: false,
@@ -60,6 +61,12 @@ const videoMeta = {
   before: { frames: 0, stateId: null, video: null, pendingSeek: null, ready: false, failed: false },
   after: { frames: 0, stateId: null, video: null, pendingSeek: null, ready: false, failed: false }
 };
+const overlayCtx = { before: null, after: null };
+const overlayCanvas = { before: null, after: null };
+const trackFrameMaps = {};
+const trackImages = {};
+let overlayRaf = null;
+let tintCanvas = null;
 let dragState = null;
 let toastTimer = null;
 
@@ -160,8 +167,18 @@ function eventSubtitle(ev) {
   if (ct === "removal") return "Removed after the earlier visit";
   return cap(ev.change_subtype || ct);
 }
-function eventStatus(ev) {
-  const rv = ev && ev.real_visibility;
+function eventVisibility(ev, pair) {
+  if (!ev) return null;
+  const p = pair || getPair(S.pairId);
+  return ev.real_visibility || (p?.render_real?.event_visibility || {})[ev.event_id] || null;
+}
+function eventRealMedia(ev, pair) {
+  if (!ev) return null;
+  const p = pair || getPair(S.pairId);
+  return ev.real_media || (p?.render_real?.event_media || {})[ev.event_id] || null;
+}
+function eventStatus(ev, pair) {
+  const rv = eventVisibility(ev, pair) || (ev && ev.real_visibility);
   const st = rv ? rv.event_visibility_status : null;
   if (st === "render_validated") return { key: "visible", label: "Visible", full: "Render validated" };
   if (st === "occluded") return { key: "occluded", label: "Occluded", full: "Occluded in rendered visits" };
@@ -380,9 +397,9 @@ function initExplorer() {
           </div>
           <div class="toolbar" id="ex-video-tools">
             <div class="segmented" id="ex-evidence-mode" aria-label="Video display mode">
-              <button data-emode="rgb" class="active">RGB</button>
-              <button data-emode="overlay">Overlay</button>
-              <button data-emode="mask">Mask</button>
+              <button data-emode="rgb" title="Clean rendered video (no overlay)">RGB</button>
+              <button data-emode="overlay" class="active" title="Video + selected change target 2D box and mask on every frame">Overlay</button>
+              <button data-emode="mask" title="Selected change target mask + 2D box over dimmed video">Mask</button>
             </div>
             <button class="btn small" id="ex-sync-play">Play both</button>
             <button class="btn small" id="ex-evidence-jump">Evidence frames</button>
@@ -397,11 +414,13 @@ function initExplorer() {
               <span class="vis" id="vp-vis-${side}"></span>
             </div>
             <div class="video-stage">
-              <video id="video-${side}" preload="none" playsinline muted></video>
-              <img id="still-${side}" class="video-still hidden" alt="Rendered evidence frame">
+              <video id="video-${side}" preload="metadata" playsinline muted></video>
+              <img id="still-${side}" class="video-still hidden" alt="Rendered fallback frame">
+              <canvas id="overlay-${side}" class="video-overlay-canvas" width="512" height="512"></canvas>
               <div id="vp-placeholder-${side}" class="video-placeholder hidden">Offline Preview — no real Visit video available</div>
               <span class="mode-badge hidden" id="vp-mode-${side}"></span>
               <span class="absent-badge hidden" id="vp-absent-${side}">Target absent — comparison frame</span>
+              <span class="target-badge hidden" id="vp-target-${side}"></span>
               <button class="fullscreen-btn" data-fullscreen="${side}">Fullscreen</button>
             </div>
             <div class="video-controls">
@@ -465,14 +484,18 @@ function initExplorer() {
   $$("#ex-video-panel [data-fullscreen]").forEach(b => b.addEventListener("click", () => requestFullscreenSide(b.dataset.fullscreen)));
   ["before", "after"].forEach(side => {
     videoEls[side] = $("#video-" + side); stillEls[side] = $("#still-" + side);
+    overlayCanvas[side] = $("#overlay-" + side);
+    overlayCtx[side] = overlayCanvas[side] ? overlayCanvas[side].getContext("2d") : null;
     const sl = $("#slider-" + side);
     const v = videoEls[side];
     sl.addEventListener("input", () => { pauseSide(side); seekSide(side, Number(sl.value), true); });
-    v.addEventListener("loadedmetadata", () => { videoMeta[side].ready = true; videoMeta[side].failed = false; if (videoMeta[side].pendingSeek !== null) { const f = videoMeta[side].pendingSeek; videoMeta[side].pendingSeek = null; seekSide(side, f, true); } });
+    v.addEventListener("loadedmetadata", () => { videoMeta[side].ready = true; videoMeta[side].failed = false; if (videoMeta[side].pendingSeek !== null) { const f = videoMeta[side].pendingSeek; videoMeta[side].pendingSeek = null; seekSide(side, f, true); } updateOverlaySide(side); });
     v.addEventListener("timeupdate", () => onVideoTime(side));
     v.addEventListener("seeked", () => onVideoTime(side));
+    v.addEventListener("play", () => { ensureOverlayLoop(); updatePlayLabels(); });
+    v.addEventListener("pause", () => { updateOverlaySide(side); updatePlayLabels(); });
     v.addEventListener("ended", () => { updatePlayLabels(); onVideoTime(side); });
-    v.addEventListener("error", () => { videoMeta[side].failed = true; updateVideoPlaceholder(side); });
+    v.addEventListener("error", () => { videoMeta[side].failed = true; updateVideoPlaceholder(side); updateVideoStill(side); updateOverlaySide(side); });
   });
   $("#ex-event-cards").addEventListener("click", e => { const card = e.target.closest(".event-card"); if (card) selectEvent(Number(card.dataset.eidx), { jump: true }); });
   $("#ex-type-chips").addEventListener("click", e => { const b = e.target.closest("button[data-type]"); if (b) setTypeFilter(b.dataset.type); });
@@ -499,13 +522,13 @@ function initExplorer() {
   });
   $("#ex-local-group").addEventListener("click", e => {
     const b = e.target.closest("[data-seek-group-side]");
-    if (b) { if (S.workspaceMode !== "video") setWorkspaceMode("video"); if (S.evidenceMode !== "rgb") setEvidenceMode("rgb"); seekSide(b.dataset.seekGroupSide, Number(b.dataset.frame), true); }
+    if (b) { if (S.workspaceMode !== "video") setWorkspaceMode("video"); if (S.evidenceMode === "rgb") setEvidenceMode("overlay"); seekSide(b.dataset.seekGroupSide, Number(b.dataset.frame), true); }
   });
   $("#ex-review").addEventListener("click", handleReviewClick);
   $("#ex-review").addEventListener("change", handleReviewChange);
   $("#ex-event-detail").addEventListener("click", e => {
     const seek = e.target.closest("[data-seek-side]");
-    if (seek) { if (S.workspaceMode !== "video") setWorkspaceMode("video"); if (S.evidenceMode !== "rgb") setEvidenceMode("rgb"); seekSide(seek.dataset.seekSide, Number(seek.dataset.frame), true); }
+    if (seek) { if (S.workspaceMode !== "video") setWorkspaceMode("video"); if (S.evidenceMode === "rgb") setEvidenceMode("overlay"); seekSide(seek.dataset.seekSide, Number(seek.dataset.frame), true); }
     const rel = e.target.closest("[data-related-eidx]");
     if (rel) { const idx = Number(rel.dataset.relatedEidx); if (Number.isInteger(idx)) selectEvent(idx, { jump: true }); }
   });
@@ -532,8 +555,8 @@ function enterPair(pairId) {
   S.eventIdx = 0; S.contextObjId = null; S.groupId = null;
   S.layoutView = null; S.layoutFit = "scene"; S.layoutSide = "before";
   S.trajView = null; S.trajFit = "scene";
-  S.typeFilter = "all"; S.evidenceMode = "rgb"; S.workspaceMode = "video"; S.showOrdinary = false;
-  $$("#ex-evidence-mode button").forEach(b => b.classList.toggle("active", b.dataset.emode === "rgb"));
+  S.typeFilter = "all"; S.evidenceMode = "overlay"; S.workspaceMode = "video"; S.showOrdinary = false;
+  $$("#ex-evidence-mode button").forEach(b => b.classList.toggle("active", b.dataset.emode === "overlay"));
   $$("#ex-side-toggle button").forEach(b => b.classList.toggle("active", b.dataset.lside === "before"));
   pauseBoth();
   loadPairVideos(pair);
@@ -645,7 +668,11 @@ function selectEvent(idx, opts = {}) {
   if (idx < 0 || idx >= pair.events.length) return;
   S.eventIdx = idx;
   if (!opts.preserveGroup) { S.contextObjId = null; S.groupId = null; }
-  if (opts.jump !== false) jumpVideosToEvent(); else updateVideoStillBoth();
+  if (opts.jump !== false) {
+    if (S.workspaceMode !== "video") setWorkspaceMode("video", true);
+    if (S.evidenceMode === "rgb") setEvidenceMode("overlay");
+    jumpVideosToEvent();
+  } else updateVideoStillBoth();
   updateActiveEventCards();
   renderEventDetail();
   renderLocalGroup();
@@ -659,7 +686,7 @@ function loadPairVideos(pair) {
   ["before", "after"].forEach(side => {
     const st = getState(side === "before" ? pair.state_a_id : pair.state_b_id);
     const v = videoEls[side]; if (!v) return;
-    v.pause(); v.removeAttribute("src"); v.load();
+    v.pause(); v.preload = "metadata"; v.removeAttribute("src"); v.load();
     videoMeta[side] = { frames: Number(st?.trajectory_frames || 0), stateId: st?.state_id || null, video: st?.render_real?.video || null, pendingSeek: null, ready: false, failed: false };
     const sl = $("#slider-" + side); if (sl) { sl.max = Math.max(0, (videoMeta[side].frames || 1) - 1); sl.value = 0; }
     const stateLabel = $("#vp-state-" + side); if (stateLabel) stateLabel.textContent = `${stateIndexLabel(st?.state_id)} · ${videoMeta[side].frames} frames · ${fmtDuration(videoMeta[side].frames)}`;
@@ -677,6 +704,7 @@ function loadPairVideos(pair) {
   });
   updateSyncPlayLabel();
   updateWorkspaceNote();
+  ["before", "after"].forEach(side => { updateVideoStill(side); updateOverlaySide(side); });
 }
 function updateVideoPlaceholder(side) {
   const ph = $("#vp-placeholder-" + side); if (!ph) return;
@@ -695,12 +723,32 @@ function updateVideoLabels(side) {
 function frameFromVideo(side) {
   const v = videoEls[side]; const frames = videoMeta[side].frames || 0;
   if (!v || !frames || !Number.isFinite(v.currentTime)) return S.currentFrames[side] || 0;
-  return Math.min(frames - 1, Math.max(0, Math.round(v.currentTime * FPS)));
+  return Math.min(frames - 1, Math.max(0, Math.floor(v.currentTime * FPS + 1e-6)));
 }
 function onVideoTime(side) {
   S.currentFrames[side] = frameFromVideo(side);
   updateVideoLabels(side);
+  updateOverlaySide(side);
   if (S.workspaceMode === "trajectory") drawTrajectory();
+}
+function ensureOverlayLoop() { if (!overlayRaf) overlayRaf = requestAnimationFrame(overlayLoop); }
+function overlayLoop() {
+  overlayRaf = null;
+  let any = false;
+  ["before", "after"].forEach(side => {
+    const v = videoEls[side];
+    if (v && !v.paused && !v.ended && !v.seeking) {
+      any = true;
+      const f = frameFromVideo(side);
+      if (f !== S.currentFrames[side]) {
+        S.currentFrames[side] = f;
+        updateVideoLabels(side);
+        updateOverlaySide(side);
+        if (S.workspaceMode === "trajectory") drawTrajectory();
+      }
+    }
+  });
+  if (any) overlayRaf = requestAnimationFrame(overlayLoop);
 }
 function seekSide(side, frame, pause = true) {
   const frames = videoMeta[side].frames || 0;
@@ -709,10 +757,12 @@ function seekSide(side, frame, pause = true) {
   const v = videoEls[side]; if (!v) return;
   if (pause) { try { v.pause(); } catch (e) {} updatePlayLabels(); }
   if (videoMeta[side].ready) {
-    const t = Math.min(Math.max(0, f / FPS), Math.max(0, (v.duration || frames / FPS) - 0.001));
+    // seek to the middle of the frame interval so the decoder lands exactly on frame f
+    const t = Math.min(Math.max(0, (f + 0.25) / FPS), Math.max(0, (v.duration || frames / FPS) - 0.001));
     try { v.currentTime = t; } catch (e) {}
   } else videoMeta[side].pendingSeek = f;
   updateVideoLabels(side);
+  updateOverlaySide(side);
   if (S.workspaceMode === "trajectory") drawTrajectory();
 }
 function pauseSide(side) { const v = videoEls[side]; if (v && !v.paused) { try { v.pause(); } catch (e) {} } updatePlayLabels(); }
@@ -724,7 +774,6 @@ function updatePlayLabels() {
 function updateSyncPlayLabel() { const b = $("#ex-sync-play"); if (!b) return; const anyPlaying = ["before", "after"].some(side => videoEls[side] && !videoEls[side].paused); b.textContent = anyPlaying ? "Pause both" : "Play both"; }
 function togglePlaySide(side) {
   if (S.workspaceMode !== "video") setWorkspaceMode("video");
-  if (S.evidenceMode !== "rgb") setEvidenceMode("rgb");
   const v = videoEls[side]; if (!v || !videoMeta[side].video) { toast("No real video available for this visit"); return; }
   if (v.paused) { const p = v.play(); if (p && p.catch) p.catch(() => toast("Playback could not start")); } else v.pause();
   setTimeout(updatePlayLabels, 50);
@@ -733,63 +782,186 @@ function toggleSyncPlay() {
   const anyPlaying = ["before", "after"].some(side => videoEls[side] && !videoEls[side].paused);
   if (anyPlaying) { pauseBoth(); return; }
   if (S.workspaceMode !== "video") setWorkspaceMode("video");
-  if (S.evidenceMode !== "rgb") setEvidenceMode("rgb");
+  ensureOverlayLoop();
   ["before", "after"].forEach(side => { const v = videoEls[side]; if (v && videoMeta[side].video) { const p = v.play(); if (p && p.catch) p.catch(() => {}); } });
   setTimeout(updatePlayLabels, 50);
 }
 function requestFullscreenSide(side) { const pane = $(`.video-pane[data-side="${side}"]`); if (!pane) return; if (pane.requestFullscreen) pane.requestFullscreen().catch(() => toast("Fullscreen unavailable")); else toast("Fullscreen unavailable"); }
 function setEvidenceMode(mode) {
+  if (!["rgb", "overlay", "mask"].includes(mode)) mode = "overlay";
   S.evidenceMode = mode;
   $$("#ex-evidence-mode button").forEach(b => b.classList.toggle("active", b.dataset.emode === mode));
-  ["before", "after"].forEach(side => {
-    const st = stillEls[side], v = videoEls[side]; if (!st || !v) return;
-    if (mode === "rgb") { st.classList.add("hidden"); st.removeAttribute("src"); v.classList.remove("hidden"); $("#vp-mode-" + side)?.classList.add("hidden"); $("#vp-absent-" + side)?.classList.add("hidden"); }
-    else { pauseBoth(); v.classList.add("hidden"); st.classList.remove("hidden"); updateVideoStill(side); }
-  });
+  ["before", "after"].forEach(side => { updateVideoStill(side); updateOverlaySide(side); });
   updateWorkspaceNote();
 }
-function updateVideoStillBoth() { ["before", "after"].forEach(side => { if (S.evidenceMode !== "rgb") updateVideoStill(side); }); }
+function updateVideoStillBoth() { ["before", "after"].forEach(side => { updateVideoStill(side); updateOverlaySide(side); }); }
 function updateVideoStill(side) {
-  const pair = getPair(S.pairId); const ev = pair?.events?.[S.eventIdx]; const st = stillEls[side]; if (!pair || !st) return;
-  const mode = S.evidenceMode; if (mode === "rgb") { st.classList.add("hidden"); return; }
-  const media = ev ? (ev.real_media || (pair.render_real?.event_media || {})[ev.event_id]) : null;
+  const pair = getPair(S.pairId); const ev = pair?.events?.[S.eventIdx];
+  const st = stillEls[side], v = videoEls[side]; if (!pair || !st || !v) return;
+  const hasVideo = !!videoMeta[side].video && !videoMeta[side].failed;
+  if (hasVideo) { v.classList.remove("hidden"); st.classList.add("hidden"); st.removeAttribute("src"); return; }
+  const media = ev ? eventRealMedia(ev, pair) : null;
   const sideMedia = media ? media[side] : null;
   const pm = pairMedia(pair) ? pairMedia(pair)[side] : null;
-  let rel = null, frame = null, absent = false;
-  if (sideMedia) {
-    frame = sideMedia.frame_index; absent = !!sideMedia.target_absent;
-    if (mode === "overlay") rel = sideMedia.event_overlay || sideMedia.part_overlay || sideMedia.all_changes_overlay || sideMedia.rgb;
-    else rel = sideMedia.part_mask || sideMedia.event_mask || sideMedia.all_changes_mask || null;
-  } else if (pm) {
-    frame = pm.frame_index; absent = ev ? sideStatusInfo(ev.real_visibility, side).key === "absent" : false;
-    if (mode === "overlay") rel = pm.changes_overlay || pm.rgb;
+  let rel = null;
+  if (sideMedia) rel = sideMedia.rgb || sideMedia.event_overlay || null;
+  else if (pm) rel = pm.rgb || null;
+  if (rel) { st.src = realUrl(rel); st.classList.remove("hidden"); } else { st.removeAttribute("src"); st.classList.add("hidden"); }
+  v.classList.add("hidden");
+}
+function trackerFrameMap(meta) {
+  const tid = meta.track_id;
+  if (!trackFrameMaps[tid]) {
+    const m = new Map(); const fr = meta.frames || [];
+    for (let i = 0; i < fr.length; i++) m.set(Number(fr[i]), i);
+    trackFrameMaps[tid] = m;
   }
-  const modeBadge = $("#vp-mode-" + side); const absentBadge = $("#vp-absent-" + side);
-  if (rel) {
-    st.src = realUrl(rel); st.classList.remove("hidden");
-    if (modeBadge) { modeBadge.textContent = `${mode === "mask" ? "Mask" : "Overlay"} · evidence frame ${frame ?? "—"}`; modeBadge.classList.remove("hidden"); }
-    if (absentBadge) absentBadge.classList.toggle("hidden", !absent);
-  } else {
-    st.removeAttribute("src"); st.classList.add("hidden");
-    if (modeBadge) { modeBadge.textContent = `${mode === "mask" ? "Mask" : "Overlay"} unavailable for this frame`; modeBadge.classList.remove("hidden"); }
-    if (absentBadge) absentBadge.classList.toggle("hidden", !absent);
+  return trackFrameMaps[tid];
+}
+function trackSprite(meta, side) {
+  const tid = meta.track_id;
+  if (!trackImages[tid]) {
+    const img = new Image();
+    const rec = { img, loaded: false, failed: false };
+    rec.onload = () => { rec.loaded = true; updateOverlaySide(side); };
+    rec.onerror = () => { rec.failed = true; };
+    img.onload = rec.onload; img.onerror = rec.onerror;
+    img.src = realUrl(meta.sprite);
+    trackImages[tid] = rec;
   }
-  const v = videoEls[side]; if (v) v.classList.add("hidden");
+  return trackImages[tid];
+}
+function motionTrackFor(ev, side, pair) {
+  if (!ev) return null;
+  const media = eventRealMedia(ev, pair);
+  const sm = media ? media[side] : null;
+  const refs = (S.motionData && S.motionData.side_refs) ? S.motionData.side_refs[ev.event_id] : null;
+  const tid = (refs && refs[side]) || (sm ? sm.motion_track_id : null);
+  if (!tid) return null;
+  const tracks = (S.motionData && S.motionData.tracks) || S.data.motion_tracks || {};
+  return tracks[tid] || null;
+}
+function eventTargetLabel(ev, side, pair) {
+  if (!ev) return "Target";
+  const rv = eventVisibility(ev, pair) || {};
+  if (eventType(ev) === "state_change") {
+    if (ev.change_subtype) return cap(String(ev.change_subtype).replace(/_/g, " "));
+    let pk = rv.sides?.[side]?.part_key || ev.part_key || ev.part_template || ev.part_object_id || "articulated part";
+    pk = String(pk).includes("__") ? String(pk).split("__").pop() : String(pk);
+    return cap(pk.replace(/_/g, " "));
+  }
+  const obj = eventObjectInfo(ev, side);
+  if (obj) return objNameFromObj(obj);
+  return cap(ev[side + "_category"] || ev[side + "_translation"] || "Target");
+}
+function updateOverlaySide(side) {
+  const pair = getPair(S.pairId); const ev = pair?.events?.[S.eventIdx];
+  const canvas = overlayCanvas[side]; const ctx = overlayCtx[side];
+  const modeBadge = $("#vp-mode-" + side), absentBadge = $("#vp-absent-" + side), targetBadge = $("#vp-target-" + side);
+  if (!canvas || !ctx) return;
+  const mode = S.evidenceMode;
+  if (mode === "rgb") {
+    canvas.classList.add("hidden");
+    if (modeBadge) modeBadge.classList.add("hidden");
+    if (targetBadge) targetBadge.classList.add("hidden");
+    if (absentBadge) absentBadge.classList.add("hidden");
+    return;
+  }
+  canvas.classList.remove("hidden");
+  ctx.clearRect(0, 0, 512, 512);
+  const f = Math.round(Number(S.currentFrames[side] || 0));
+  const media = ev ? eventRealMedia(ev, pair) : null;
+  const sideMedia = media ? media[side] : null;
+  const rv = ev ? eventVisibility(ev, pair) : null;
+  const info = ev && rv ? sideStatusInfo(rv, side) : { key: "pending", label: "No event selected", full: "" };
+  const meta = ev ? motionTrackFor(ev, side, pair) : null;
+  const label = eventTargetLabel(ev, side, pair);
+  const color = ev ? (TYPE_META[eventType(ev)]?.color || "#ff9f1c") : "#ff9f1c";
+  let cell = -1, bbox = null, visibleHere = false, spriteRec = null;
+  if (meta) {
+    const fm = trackerFrameMap(meta);
+    if (fm.has(f)) { cell = fm.get(f); bbox = meta.bboxes?.[cell] || null; visibleHere = !!bbox; }
+    spriteRec = trackSprite(meta, side);
+  }
+  if (mode === "mask") { ctx.fillStyle = "#06101c"; ctx.fillRect(0, 0, 512, 512); }
+  const evFrame = sideMedia ? sideMedia.frame_index : null;
+  const isKeyframe = evFrame !== null && evFrame !== undefined && Number(evFrame) === f;
+  if (visibleHere && bbox) {
+    const [x0, y0, x1, y1] = bbox;
+    if (cell >= 0 && spriteRec && spriteRec.loaded) {
+      if (!tintCanvas) { tintCanvas = document.createElement("canvas"); tintCanvas.width = 128; tintCanvas.height = 128; }
+      const tctx = tintCanvas.getContext("2d");
+      const cellSize = Number(meta.cell || 128); const cols = Number(meta.cols || 16);
+      const sx = (cell % cols) * cellSize; const sy = Math.floor(cell / cols) * cellSize;
+      tctx.clearRect(0, 0, 128, 128);
+      tctx.globalCompositeOperation = "source-over";
+      tctx.drawImage(spriteRec.img, sx, sy, cellSize, cellSize, 0, 0, 128, 128);
+      tctx.globalCompositeOperation = "source-in";
+      tctx.fillStyle = color; tctx.fillRect(0, 0, 128, 128);
+      tctx.globalCompositeOperation = "source-over";
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.globalAlpha = mode === "mask" ? 0.96 : 0.46;
+      ctx.drawImage(tintCanvas, 0, 0, 512, 512);
+      ctx.restore();
+    }
+    ctx.save();
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "rgba(0,0,0,0.88)"; ctx.lineWidth = 6;
+    ctx.strokeRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+    ctx.strokeStyle = color; ctx.lineWidth = 3;
+    ctx.strokeRect(x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0));
+    const txt = `${label} · f${f}`;
+    ctx.font = "600 15px -apple-system,BlinkMacSystemFont,Segoe UI,Arial,sans-serif";
+    const tw = ctx.measureText(txt).width;
+    const ly = y0 > 24 ? y0 - 22 : Math.min(512 - 22, y0 + 4);
+    const lx = Math.max(2, Math.min(512 - tw - 14, x0));
+    ctx.fillStyle = color; ctx.fillRect(lx, ly, tw + 12, 20);
+    ctx.fillStyle = "#ffffff"; ctx.textBaseline = "middle"; ctx.fillText(txt, lx + 6, ly + 10);
+    ctx.restore();
+  } else if (!ev || info.key === "occluded" || info.key === "pending" || info.key === "absent") {
+    // no target mask on this frame; no fabricated shape
+  }
+  if (modeBadge) {
+    const tag = mode === "mask" ? "Mask" : "Overlay";
+    modeBadge.textContent = isKeyframe ? `${tag} · evidence keyframe f${f}` : `${tag} · frame ${f}`;
+    modeBadge.classList.remove("hidden");
+  }
+  if (absentBadge) {
+    absentBadge.classList.toggle("hidden", info.key !== "absent");
+    if (info.key === "absent") absentBadge.textContent = isKeyframe ? `Comparison keyframe f${f} — target absent` : "Target absent in this visit";
+  }
+  if (targetBadge) {
+    targetBadge.classList.remove("hidden");
+    let txt;
+    if (!ev) txt = "Select a change event to highlight its target";
+    else if (info.key === "absent") txt = `Target absent — no mask fabricated`;
+    else if (info.key === "occluded" || info.key === "pending") txt = `Target present · not observed in rendered masks`;
+    else if (info.key === "insufficient") txt = `Insufficient visible target frames`;
+    else if (!meta) txt = `${label} · motion track unavailable`;
+    else if (visibleHere) txt = `${label} · target visible`;
+    else txt = `${label} · not visible at f${f} · visible f${meta.first_frame}–f${meta.last_frame} (${meta.visible_frame_count} frames)`;
+    targetBadge.textContent = txt;
+    targetBadge.style.borderLeftColor = color;
+  }
 }
 function updateWorkspaceNote() {
   const note = $("#ex-workspace-note"); if (!note) return;
   if (S.workspaceMode === "video") {
-    note.textContent = S.evidenceMode === "rgb"
-      ? "Visit 0 and Visit 1 use different complete official trajectories. Frames with the same time index are not spatially aligned by default."
-      : "Overlay / Mask mode shows the selected event evidence frame. Switch to RGB to play the full visit videos.";
+    const modeText = S.evidenceMode === "rgb"
+      ? "Clean RGB video (no target overlay)."
+      : S.evidenceMode === "mask"
+        ? "Mask view: selected change target's rendered 2D mask and 2D box, synced to the video timeline."
+        : "Overlay: selected change target's rendered 2D mask + 2D box are drawn on the video at every frame (absent visits are labeled, never fabricated).";
+    note.textContent = `${modeText} Visit 0 and Visit 1 use different complete official trajectories; equal time indices are not spatially aligned by default.`;
   } else if (S.workspaceMode === "layout") note.textContent = "Layout is offline top-down scene geometry (not rendered RGB). Use wheel to zoom, drag to pan, or fit to the selected local group.";
   else note.textContent = "Trajectory view uses offline top-down coordinates. Blue = Visit 0, orange = Visit 1; relation lines only use events with real co-visible visual evidence.";
 }
 function jumpVideosToEvent(forceMatched = false) {
   const pair = getPair(S.pairId); if (!pair) return;
   const ev = pair.events?.[S.eventIdx]; if (!ev) return;
-  const rv = ev.real_visibility || {};
-  const media = ev.real_media || (pair.render_real?.event_media || {})[ev.event_id] || null;
+  const rv = eventVisibility(ev, pair) || {};
+  const media = eventRealMedia(ev, pair);
   ["before", "after"].forEach(side => {
     const sm = rv.sides?.[side] || {}; const med = media?.[side] || null;
     let frame = med?.frame_index;
@@ -873,7 +1045,7 @@ function spatialChangeSummary(ev) {
   return parts.join("; ") || "None recorded";
 }
 function renderObjectSide(ev, side, pair) {
-  const rv = ev.real_visibility || {};
+  const rv = eventVisibility(ev, pair) || {};
   const info = sideStatusInfo(rv, side);
   const sid = ev[side + "_object_id"];
   const present = info.key !== "absent";
@@ -911,20 +1083,26 @@ function renderObjectSide(ev, side, pair) {
 }
 function evidenceImages(ev, pair) {
   const out = [];
-  const media = ev.real_media || (pair.render_real?.event_media || {})[ev.event_id] || null;
+  const media = eventRealMedia(ev, pair);
+  const rv = eventVisibility(ev, pair) || {};
   for (const side of ["before", "after"]) {
-    const sm = media?.[side]; const smInfo = sideStatusInfo(ev.real_visibility, side);
+    const sm = media?.[side]; const smInfo = sideStatusInfo(rv, side);
     const label = side === "before" ? "Before" : "After";
     if (!sm) continue;
+    const fi = sm.frame_index ?? "—";
     if (sm.target_absent || smInfo.key === "absent") {
-      if (sm.rgb) out.push({ url: realUrl(sm.rgb), cap: `${label} · comparison keyframe (${sm.frame_index}) — target absent` });
-      if (sm.all_changes_overlay) out.push({ url: realUrl(sm.all_changes_overlay), cap: `${label} · scene changes overlay (${sm.frame_index})` });
+      // Absent role: only its comparison keyframe (no target mask fabricated, no unrelated all-changes overlay).
+      if (sm.rgb) out.push({ url: realUrl(sm.rgb), cap: `${label} · comparison keyframe f${fi} — target absent (no mask)` });
       continue;
     }
-    if (sm.part_overlay || sm.event_overlay) out.push({ url: realUrl(sm.part_overlay || sm.event_overlay), cap: `${label} · event change overlay` });
-    if (sm.part_mask || sm.event_mask) out.push({ url: realUrl(sm.part_mask || sm.event_mask), cap: `${label} · change mask` });
-    if (!sm.part_overlay && !sm.event_overlay && sm.all_changes_overlay) out.push({ url: realUrl(sm.all_changes_overlay), cap: `${label} · all changes overlay` });
-    if (!sm.part_overlay && !sm.event_overlay && !sm.all_changes_overlay && sm.rgb) out.push({ url: realUrl(sm.rgb), cap: `${label} · real keyframe` });
+    if (smInfo.key === "visible") {
+      if (sm.part_overlay || sm.event_overlay) out.push({ url: realUrl(sm.part_overlay || sm.event_overlay), cap: `${label} · target overlay · keyframe f${fi}` });
+      if (sm.part_mask || sm.event_mask) out.push({ url: realUrl(sm.part_mask || sm.event_mask), cap: `${label} · target mask · keyframe f${fi}` });
+      if (!sm.part_overlay && !sm.event_overlay && !sm.part_mask && !sm.event_mask && sm.rgb) out.push({ url: realUrl(sm.rgb), cap: `${label} · keyframe f${fi}` });
+    } else {
+      // occluded / insufficient: show real frame only, explicitly no target mask.
+      if (sm.rgb) out.push({ url: realUrl(sm.rgb), cap: `${label} · keyframe f${fi} — target not observed (no mask fabricated)` });
+    }
   }
   return out;
 }
@@ -949,8 +1127,8 @@ function renderEventDetail() {
   const pair = getPair(S.pairId); const box = $("#ex-event-detail"); if (!box) return;
   const ev = selectedEvent();
   if (!pair || !ev) { box.innerHTML = `<div class="empty">Select a change event to inspect details.</div>`; return; }
-  const rv = ev.real_visibility || {}; const ex = rv.event_extra || {};
-  const ct = eventType(ev); const st = eventStatus(ev);
+  const rv = eventVisibility(ev, pair) || {}; const ex = rv.event_extra || {};
+  const ct = eventType(ev); const st = eventStatus(ev, pair);
   const beforeO = eventObjectInfo(ev, "before"), afterO = eventObjectInfo(ev, "after");
   const related = relatedEventsFor(ev, pair);
   const facts = [];
@@ -1344,7 +1522,7 @@ function drawTrajectory() {
   if (selCenter("after")) { const [cx, cy] = selCenter("after"); const [sx, sy] = worldToScreen(view, w, h, cx, cy); ctx.fillStyle = "#0f2744"; ctx.beginPath(); ctx.arc(sx, sy, 4, 0, Math.PI * 2); ctx.fill(); }
   if (S.trajShowRisk) {
     for (const ev of (pair.events || [])) {
-      const rv = ev.real_visibility; if (!rv || rv.event_visibility_status === "render_validated") continue;
+      const rv = eventVisibility(ev, pair); if (!rv || rv.event_visibility_status === "render_validated") continue;
       const bbox = ev.after_bbox_3d || ev.before_bbox_3d; if (!bbox) continue;
       const cx = (bbox.min[0] + bbox.max[0]) / 2, cz = (bbox.min[2] + bbox.max[2]) / 2;
       const [sx, sy] = worldToScreen(view, w, h, cx, cz);
@@ -1763,6 +1941,13 @@ async function boot() {
     if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
     S.data = await resp.json();
   } catch (err) { $("#loading").innerHTML = `<div class="loading-box">Failed to load dataset: ${esc(err.message || err)}</div>`; return; }
+  try {
+    const mtResp = await fetch("data/motion_tracks.json", { cache: "no-store" });
+    if (mtResp.ok) {
+      const mt = await mtResp.json();
+      S.motionData = { tracks: mt.tracks || {}, side_refs: mt.side_refs || {}, summary: mt.summary || {} };
+    }
+  } catch (err) { S.motionData = { tracks: {}, side_refs: {} }; }
   applyStageChrome();
   S.sceneId = (S.data.scene_index || [])[0]?.scene_id || null;
   const firstPair = (S.data.pairs || [])[0];
