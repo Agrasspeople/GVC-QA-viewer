@@ -1,72 +1,67 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>HSSD Complex Scene Pilot v2 — Scene Review Viewer（审核修正版 · Offline Planning Preview）</title>
+<title>Complex Scene Pilot v2 — Scene Review</title>
 <link rel="stylesheet" href="styles.css">
+<link rel="icon" href="data:,">
 </head>
 <body>
-<header class="topbar">
-  <div>
-    <h1>HSSD Complex Scene Pilot v2 — 场景审核 Viewer（审核后针对性修正版）</h1>
-    <p class="sub">仅专注<strong>复杂场景状态与变化事件构造</strong>（多状态复用、局部同类/同功能上下文、严格跨事件关联、身份歧义审计、反事实状态一致性、完整轨迹覆盖/间隙离线审计）。<strong>不生成任何 QA/问答/矩阵/难度标注</strong>；保留历史 126 条 GVC-QA、Pilot v1 与修正前快照。</p>
+<header class="app-header">
+  <div class="brand">
+    <button class="brand-mark" id="brand-home" title="Overview" aria-label="Overview">CS</button>
+    <div class="brand-text">
+      <h1>Complex Scene Pilot v2</h1>
+      <p>HSSD full-visit scene change review</p>
+    </div>
   </div>
-  <div class="offline-banner">Offline Scene Planning Preview · 非 Habitat-Sim 真实渲染<br><span class="banner-sub">Scene review pending · render/navmesh/mesh pending</span></div>
+  <nav class="main-nav" id="main-nav" aria-label="Primary">
+    <button data-view="overview" class="active">Overview</button>
+    <button data-view="explorer">Scene Explorer</button>
+    <button data-view="counterfactuals">Counterfactuals</button>
+  </nav>
+  <div class="header-actions">
+    <span class="status-pill ok" id="render-pill">Real render · 18 states</span>
+    <button class="btn btn-quiet" id="tech-open" aria-controls="tech-drawer" aria-expanded="false">Technical Details</button>
+  </div>
 </header>
-<nav id="tabs" class="tabs">
-  <button data-tab="overview" class="active">1. Dataset Overview</button>
-  <button data-tab="states">2. Scene State Comparison</button>
-  <button data-tab="groups">3. Local Group Viewer</button>
-  <button data-tab="events">4. Multi-event Viewer</button>
-  <button data-tab="counterfactual">5. Counterfactual Viewer</button>
-  <button data-tab="trajectory">6. Trajectory Viewer</button>
-  <button data-tab="review">7. Scene Review</button>
-</nav>
-<main>
-  <section id="tab-overview" class="tab-panel active"></section>
-  <section id="tab-states" class="tab-panel">
-    <div id="states-controls" class="controls"></div>
-    <div class="split">
-      <div class="canvas-card"><h3>Before / After 俯视布局（Offline Scene Planning Preview — 非真实 RGB）</h3><canvas id="states-canvas" width="1200" height="560"></canvas><div class="legend" id="states-legend"></div></div>
-      <div class="side-card" id="states-details"></div>
-    </div>
-  </section>
-  <section id="tab-groups" class="tab-panel">
-    <div id="groups-controls" class="controls"></div>
-    <div class="card">
-      <h3>局部群组真实放大视图（Before / After · 同坐标比例 · Offline X–Z 俯视；非 Habitat-Sim RGB）</h3>
-      <div class="grid2 zoom-grid">
-        <div><canvas id="groups-zoom-a" width="520" height="430"></canvas><div class="muted" id="groups-zoom-a-label"></div></div>
-        <div><canvas id="groups-zoom-b" width="520" height="430"></canvas><div class="muted" id="groups-zoom-b-label"></div></div>
-      </div>
-      <div class="legend" id="groups-zoom-legend"></div>
-      <div id="groups-zoom-details"></div>
-    </div>
-    <div class="split">
-      <div class="canvas-card"><h3>局部群组全场景上下文高亮（Offline Scene Planning Preview）</h3><canvas id="groups-canvas" width="900" height="500"></canvas><div id="groups-list" class="card-list"></div></div>
-      <div class="side-card" id="groups-details"></div>
-    </div>
-  </section>
-  <section id="tab-events" class="tab-panel">
-    <div id="events-controls" class="controls"></div>
-    <div class="split">
-      <div class="canvas-card"><h3>多事件布局、位移/替换/articulated 对比与关联线（Offline Scene Planning Preview）</h3><canvas id="events-canvas" width="900" height="500"></canvas><div class="legend" id="events-legend"></div><div id="events-list" class="card-list"></div></div>
-      <div class="side-card" id="events-details"></div>
-    </div>
-  </section>
-  <section id="tab-counterfactual" class="tab-panel"></section>
-  <section id="tab-trajectory" class="tab-panel">
-    <div id="trajectory-controls" class="controls"></div>
-    <div class="split">
-      <div class="canvas-card"><h3>双访问完整轨迹与变化对象位置（官方完整轨迹；非目标导向）</h3><canvas id="trajectory-canvas" width="1000" height="560"></canvas><div class="legend" id="trajectory-legend"></div></div>
-      <div class="side-card" id="trajectory-details"></div>
-    </div>
-    <div class="card" id="trajectory-visibility-card"></div>
-  </section>
-  <section id="tab-review" class="tab-panel"></section>
+
+<main id="app">
+  <section id="view-overview" class="view active" aria-label="Overview"></section>
+  <section id="view-explorer" class="view" aria-label="Scene Explorer"></section>
+  <section id="view-counterfactuals" class="view" aria-label="Counterfactuals"></section>
 </main>
-<footer class="footer">Offline planning data only · AABB/frustum/LOS heuristics ≠ mesh/navmesh/physics/render validation · 资产图仅为离线 GLB 几何预览（非 Habitat-Sim RGB） · Render/grounding/human review pending · 本页不生成任何 Question / Answer / QA Grounding。<a href="../human_scene_review_template.json" target="_blank">场景审核模板</a></footer>
+
+<aside id="tech-drawer" class="drawer" aria-hidden="true" aria-label="Technical Details">
+  <div class="drawer-backdrop" data-close-drawer></div>
+  <div class="drawer-panel" role="dialog" aria-modal="false" aria-labelledby="tech-title">
+    <div class="drawer-head">
+      <div>
+        <h2 id="tech-title">Technical Details</h2>
+        <p>Raw provenance, validation metrics, identifiers and reports</p>
+      </div>
+      <button class="icon-btn" id="tech-close" aria-label="Close technical details">×</button>
+    </div>
+    <div class="drawer-body" id="tech-content"></div>
+  </div>
+</aside>
+
+<div id="lightbox" class="lightbox" aria-hidden="true">
+  <button class="lightbox-close" aria-label="Close image">×</button>
+  <div class="lightbox-inner">
+    <img id="lightbox-img" alt="">
+    <p id="lightbox-caption"></p>
+  </div>
+</div>
+
+<footer class="app-footer">
+  <span>Offline scene structure + real Habitat-Sim Full Visit renders. Automatic validation only — human scene review pending. Keyframes are for scene review, not default QA model input. No QA generated.</span>
+  <button class="link-btn" id="footer-tech">Technical Details &amp; Reports</button>
+</footer>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<div id="loading" class="loading"><div class="loading-box"><span class="spinner"></span>Loading dataset…</div></div>
 <script src="app.js"></script>
 </body>
 </html>
